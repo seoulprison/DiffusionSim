@@ -1,0 +1,11 @@
+# 빌드 결과물
+build/
+out/
+
+# IDE 설정
+.vs/
+.vscode/
+*.user
+
+# 실행 결과 데이터 (보여줄 결과는 docs/에 이미지로 올림)
+*.csv
