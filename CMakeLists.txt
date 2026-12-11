@@ -26,3 +26,21 @@ else()
     # GCC/Clang용 (나중에 GitHub Actions에서 리눅스 빌드할 때 쓰임)
     target_compile_options(DiffusionSim PRIVATE -Wall -Wextra)
 endif()
+
+# ===== SFML (CMake가 GitHub에서 받아서 같이 빌드) =====
+include(FetchContent)
+
+set(BUILD_SHARED_LIBS OFF)
+
+FetchContent_Declare(
+    SFML
+    GIT_REPOSITORY https://github.com/SFML/SFML.git
+    GIT_TAG        2.6.2 
+    GIT_SHALLOW    ON 
+)
+FetchContent_MakeAvailable(SFML)
+
+# ===== 시각화 실행 파일 =====
+add_executable(DiffusionViz src/viz_main.cpp)
+target_include_directories(DiffusionViz PRIVATE include)
+target_link_libraries(DiffusionViz PRIVATE sfml-graphics)
