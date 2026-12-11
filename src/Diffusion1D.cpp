@@ -1,5 +1,6 @@
 #include "Diffusion1D.h"
 #include <utility>
+#include "Diffusion2D.h"
 
 using namespace std;
 
