@@ -30,6 +30,9 @@ void Diffusion1D::Step(double r)
 	// Apply boundary conditions
 	next.front() = leftValue;
 	next.back() = rightValue;
+
+	// Swap current and next for the next iteration
+	swap(current, next);
 }
 
 const vector<double>& Diffusion1D::GetValues() const
