@@ -8,8 +8,21 @@ project(DiffusionSim LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# src/main.cpp로 DiffusionSim 실행 파일을 만든다
-add_executable(DiffusionSim src/main.cpp "include/SimParams.h")
+# main.cpp와 Diffusion1D.cpp로 DiffusionSim 실행 파일을 만든다
+# (헤더는 #include로 들어오므로 여기에 적지 않아도 됨)
+add_executable(DiffusionSim
+    src/main.cpp
+    src/Diffusion1D.cpp
+)
 
 # include 폴더의 헤더를 찾을 수 있게 등록
 target_include_directories(DiffusionSim PRIVATE include)
+
+# 경고를 엄격하게 켜서 실수를 컴파일 단계에서 잡는다
+if(MSVC)
+    # /W4: 높은 경고 수준, /utf-8: 한글 주석·문자열 깨짐 방지
+    target_compile_options(DiffusionSim PRIVATE /W4 /utf-8)
+else()
+    # GCC/Clang용 (나중에 GitHub Actions에서 리눅스 빌드할 때 쓰임)
+    target_compile_options(DiffusionSim PRIVATE -Wall -Wextra)
+endif()
