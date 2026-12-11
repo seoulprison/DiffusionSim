@@ -72,5 +72,15 @@ int main()
 		return 1;
 	}
 	
+	// Unstable Test
+	SimParams unstable;
+	unstable.r = 0.6;
+	unstable.stepCount = 50;
+
+	if (!RunSimulation(unstable, "result_unstable.csv"))
+	{
+		return 1;
+	}
+
 	return 0;
 }
