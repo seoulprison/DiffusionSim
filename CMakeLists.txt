@@ -13,7 +13,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_executable(DiffusionSim
     src/main.cpp
     src/Diffusion1D.cpp
-)
+ "include/Analytic.h")
 
 # include 폴더의 헤더를 찾을 수 있게 등록
 target_include_directories(DiffusionSim PRIVATE include)
