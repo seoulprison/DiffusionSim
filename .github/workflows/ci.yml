@@ -1,0 +1,30 @@
+# [6일차] GitHub Actions: push / PR마다 리눅스·윈도우에서 빌드하고 테스트를 돌린다
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false            # 한 OS가 실패해도 다른 OS 결과는 끝까지 본다
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 서버에는 화면이 없으므로 SFML 히트맵(Viz)은 빼고 빌드한다
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DDIFFUSION_BUILD_VIZ=OFF
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Test
+        run: ctest --test-dir build --build-config Release --output-on-failure

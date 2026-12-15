@@ -8,42 +8,93 @@ project(DiffusionSim LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# main.cpp와 Diffusion1D.cpp로 DiffusionSim 실행 파일을 만든다
-# (헤더는 #include로 들어오므로 여기에 적지 않아도 됨)
-add_executable(DiffusionSim
-    src/main.cpp
+# [6일차] 빌드 옵션: CI(리눅스 서버)처럼 화면이 없는 환경에서는 시각화를 끈다
+#   예) cmake -S . -B build -DDIFFUSION_BUILD_VIZ=OFF
+option(DIFFUSION_BUILD_VIZ   "Build SFML heatmap viewer" ON)
+option(DIFFUSION_BUILD_TESTS "Build unit tests"          ON)
+
+# 경고 옵션을 한 곳에서 관리 (타깃마다 복붙하지 않기 위함)
+function(diffusion_set_warnings target)
+    if(MSVC)
+        # /W4: 높은 경고 수준, /utf-8: 한글 주석·문자열 깨짐 방지
+        target_compile_options(${target} PRIVATE /W4 /utf-8)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra)
+    endif()
+endfunction()
+
+# ===== [4일차] 계산 코어 라이브러리 =====
+# 여러 실행 파일(Sim, Viz, Bench, Tests)이 같은 계산 코드를 공유한다
+# SFML을 전혀 모른다 → 테스트·CI에서 그래픽 없이 빌드 가능
+add_library(DiffusionCore STATIC
     src/Diffusion1D.cpp
- )
-
-# include 폴더의 헤더를 찾을 수 있게 등록
-target_include_directories(DiffusionSim PRIVATE include)
-
-# 경고를 엄격하게 켜서 실수를 컴파일 단계에서 잡는다
-if(MSVC)
-    # /W4: 높은 경고 수준, /utf-8: 한글 주석·문자열 깨짐 방지
-    target_compile_options(DiffusionSim PRIVATE /W4 /utf-8)
-else()
-    # GCC/Clang용 (나중에 GitHub Actions에서 리눅스 빌드할 때 쓰임)
-    target_compile_options(DiffusionSim PRIVATE -Wall -Wextra)
-endif()
-
-# ===== SFML (CMake가 GitHub에서 받아서 같이 빌드) =====
-include(FetchContent)
-
-set(BUILD_SHARED_LIBS OFF)
-
-FetchContent_Declare(
-    SFML
-    GIT_REPOSITORY https://github.com/SFML/SFML.git
-    GIT_TAG        2.6.2 
-    GIT_SHALLOW    ON 
-)
-FetchContent_MakeAvailable(SFML)
-
-# ===== 시각화 실행 파일 =====
-add_executable(DiffusionViz
-    src/viz_main.cpp
     src/Diffusion2D.cpp
 )
-target_include_directories(DiffusionViz PRIVATE include)
-target_link_libraries(DiffusionViz PRIVATE sfml-graphics)
+# PUBLIC: 이 라이브러리를 링크하는 타깃도 include 폴더를 자동으로 쓰게 됨
+target_include_directories(DiffusionCore PUBLIC include)
+diffusion_set_warnings(DiffusionCore)
+
+# [5일차] std::jthread 사용 → 리눅스에서는 pthread 링크가 필요
+find_package(Threads REQUIRED)
+target_link_libraries(DiffusionCore PUBLIC Threads::Threads)
+
+# ===== 1D 계산 + 해석해 비교 + CSV =====
+add_executable(DiffusionSim
+    src/main.cpp
+)
+target_link_libraries(DiffusionSim PRIVATE DiffusionCore)
+diffusion_set_warnings(DiffusionSim)
+
+# ===== [4·5일차] 성능 측정 (반드시 Release로 실행) =====
+add_executable(DiffusionBench
+    src/bench_main.cpp
+)
+target_link_libraries(DiffusionBench PRIVATE DiffusionCore)
+diffusion_set_warnings(DiffusionBench)
+
+# ===== SFML 히트맵 =====
+if(DIFFUSION_BUILD_VIZ)
+    include(FetchContent)
+
+    set(BUILD_SHARED_LIBS OFF)   # 정적 링크 → DLL 복사 불필요
+
+    FetchContent_Declare(
+        SFML
+        GIT_REPOSITORY https://github.com/SFML/SFML.git
+        GIT_TAG        2.6.2
+        GIT_SHALLOW    ON
+    )
+    FetchContent_MakeAvailable(SFML)
+
+    add_executable(DiffusionViz
+        src/viz_main.cpp
+    )
+    target_link_libraries(DiffusionViz PRIVATE DiffusionCore sfml-graphics)
+    diffusion_set_warnings(DiffusionViz)
+endif()
+
+# ===== [6일차] 단위 테스트 (GoogleTest) =====
+if(DIFFUSION_BUILD_TESTS)
+    include(FetchContent)
+
+    FetchContent_Declare(
+        googletest
+        GIT_REPOSITORY https://github.com/google/googletest.git
+        GIT_TAG        v1.15.2
+        GIT_SHALLOW    ON
+    )
+    # MSVC: 우리 프로젝트와 같은 런타임(/MD)을 쓰도록 맞춤 (안 하면 링크 에러)
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(googletest)
+
+    enable_testing()
+
+    add_executable(DiffusionTests
+        tests/test_main.cpp
+    )
+    target_link_libraries(DiffusionTests PRIVATE DiffusionCore GTest::gtest_main)
+    diffusion_set_warnings(DiffusionTests)
+
+    include(GoogleTest)
+    gtest_discover_tests(DiffusionTests)
+endif()
