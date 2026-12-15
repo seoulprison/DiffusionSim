@@ -29,12 +29,14 @@ endfunction()
 add_library(DiffusionCore STATIC
     src/Diffusion1D.cpp
     src/Diffusion2D.cpp
+    src/Tridiagonal.cpp   # [7일차] 암시적 방법용 삼중대각 풀이
+    src/ThreadPool.cpp    # [8일차] 스레드 풀
 )
 # PUBLIC: 이 라이브러리를 링크하는 타깃도 include 폴더를 자동으로 쓰게 됨
 target_include_directories(DiffusionCore PUBLIC include)
 diffusion_set_warnings(DiffusionCore)
 
-# [5일차] std::jthread 사용 → 리눅스에서는 pthread 링크가 필요
+# [5·8일차] std::jthread 사용 → 리눅스에서는 pthread 링크가 필요
 find_package(Threads REQUIRED)
 target_link_libraries(DiffusionCore PUBLIC Threads::Threads)
 

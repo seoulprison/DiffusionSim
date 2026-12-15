@@ -1,26 +1,30 @@
-// [4·5일차] 성능 측정 프로그램
-//  실험 1: 루프 순서 (row-major vs column-major) × 격자 크기  → 캐시 효과
-//  실험 2: 스레드 수 (1, 2, 4, ...)                         → 병렬화 효과
-// ⚠️ 반드시 Release 빌드로 실행할 것 (Debug는 최적화가 꺼져 있어 측정이 의미 없음)
+// 2D 솔버 성능 측정
+//
+// 실험 1. 순회 순서(행 우선 vs 열 우선) × 격자 크기 → 캐시 효과
+// 실험 2. 스레드 수 × 병렬화 방식(매 단계 생성 vs 스레드 풀) → 병렬화 효과와 동기화 비용
+//
+// 결과는 콘솔과 bench_result.csv에 기록한다.
+// 최적화가 꺼진 Debug 빌드에서는 측정값이 의미가 없으므로 Release 빌드로 실행한다.
 
 #include "Diffusion2D.h"
+#include "ThreadPool.h"
 
-#include <algorithm>   // std::max
+#include <algorithm>
 #include <chrono>
-#include <cmath>       // std::abs
+#include <cmath>
 #include <cstddef>
 #include <fstream>
 #include <iostream>
 #include <string>
-#include <thread>      // std::thread::hardware_concurrency
+#include <thread>
 #include <vector>
 
 namespace
 {
     constexpr double R = 0.2;
 
-    // 격자 크기와 관계없이 총 계산량(칸 × 단계)을 비슷하게 맞춘다
-    // → 크기별 "칸당 시간"을 공정하게 비교하기 위함
+    // 격자 크기와 관계없이 총 계산량(칸 수 × 단계 수)을 비슷하게 맞춰
+    // 크기별 칸당 처리 시간을 같은 조건에서 비교한다.
     constexpr double TargetCellUpdates = 4.0e8;
 
     std::size_t StepsFor(std::size_t n)
@@ -36,7 +40,7 @@ namespace
         return sim;
     }
 
-    // 함수 f를 실행하고 걸린 시간을 ms로 돌려준다
+    /// f를 한 번 실행하는 데 걸린 시간(ms)
     template <typename Func>
     double MeasureMs(Func&& f)
     {
@@ -56,7 +60,7 @@ namespace
         return maxDiff;
     }
 
-    // ===== 실험 1: 루프 순서 =====
+    // 실험 1. 순회 순서
     void BenchLoopOrder(std::ofstream& csv)
     {
         std::cout << "\n[Loop order] size | steps | row-major ms | col-major ms | ratio | max diff\n";
@@ -73,7 +77,7 @@ namespace
             const double rowMs = MeasureMs([&] { for (std::size_t s = 0; s < steps; ++s) rowSim.Step(R); });
             const double colMs = MeasureMs([&] { for (std::size_t s = 0; s < steps; ++s) colSim.StepColumnMajor(R); });
 
-            // 순서만 바꿨으므로 결과는 비트 단위로 같아야 한다
+            // 계산 순서만 다르므로 결과는 비트 단위로 같아야 한다 (max diff = 0).
             const double diff = MaxDiff(rowSim.Data(), colSim.Data());
 
             std::cout << n << " | " << steps << " | " << rowMs << " | " << colMs
@@ -86,7 +90,7 @@ namespace
         }
     }
 
-    // ===== 실험 2: 스레드 수 =====
+    // 실험 2. 스레드 수 × 병렬화 방식
     void BenchThreads(std::ofstream& csv, std::size_t n)
     {
         const std::size_t steps = StepsFor(n);
@@ -98,20 +102,34 @@ namespace
 
         std::cout << "\n[Threads] size " << n << ", steps " << steps
                   << ", hardware_concurrency = " << hw << '\n';
-        std::cout << "threads | ms | speedup | max diff vs single\n";
+        std::cout << "threads | spawn ms | pool ms | spawn speedup | pool speedup | max diff\n";
 
         Diffusion2D reference = MakeGrid(n);
         const double baseMs = MeasureMs([&] { for (std::size_t s = 0; s < steps; ++s) reference.Step(R); });
 
         for (const unsigned t : counts)
         {
-            Diffusion2D sim = MakeGrid(n);
-            const double ms = MeasureMs([&] { for (std::size_t s = 0; s < steps; ++s) sim.StepParallel(R, t); });
-            const double diff = MaxDiff(reference.Data(), sim.Data());
+            // 매 단계 스레드 생성·종료
+            Diffusion2D spawnSim = MakeGrid(n);
+            const double spawnMs = MeasureMs([&] { for (std::size_t s = 0; s < steps; ++s) spawnSim.StepParallel(R, t); });
 
-            std::cout << t << " | " << ms << " | x" << baseMs / ms << " | " << diff << '\n';
-            csv << "threads_" << n << ',' << n << ',' << t << ',' << steps << ',' << ms << ','
-                << ms * 1.0e6 / (static_cast<double>((n - 2) * (n - 2)) * static_cast<double>(steps)) << '\n';
+            // 스레드 풀 (풀 생성 시간은 측정에서 제외)
+            ThreadPool pool(t);
+            Diffusion2D poolSim = MakeGrid(n);
+            const double poolMs = MeasureMs([&] { for (std::size_t s = 0; s < steps; ++s) poolSim.StepParallel(R, pool); });
+
+            const double diff = std::max(MaxDiff(reference.Data(), spawnSim.Data()),
+                                         MaxDiff(reference.Data(), poolSim.Data()));
+
+            std::cout << t << " | " << spawnMs << " | " << poolMs
+                      << " | x" << baseMs / spawnMs << " | x" << baseMs / poolMs
+                      << " | " << diff << '\n';
+
+            const double cellUpdates = static_cast<double>((n - 2) * (n - 2)) * static_cast<double>(steps);
+            csv << "threads_spawn," << n << ',' << t << ',' << steps << ',' << spawnMs << ','
+                << spawnMs * 1.0e6 / cellUpdates << '\n';
+            csv << "threads_pool," << n << ',' << t << ',' << steps << ',' << poolMs << ','
+                << poolMs * 1.0e6 / cellUpdates << '\n';
         }
     }
 }
@@ -126,8 +144,8 @@ int main()
     }
 
     BenchLoopOrder(csv);
-    BenchThreads(csv, 256);    // 작은 격자: 스레드 생성 비용이 상대적으로 큼
-    BenchThreads(csv, 1024);   // 큰 격자: 병렬화 효과가 잘 드러남
+    BenchThreads(csv, 128);    // 작은 격자: 단계 수가 많아 스레드 관리·동기화 비용이 두드러짐
+    BenchThreads(csv, 1024);   // 큰 격자: 단계당 계산량이 커서 병렬화 효과가 드러남
 
     std::cout << "\nSaved bench_result.csv\n";
     return 0;

@@ -1,20 +1,18 @@
-// [6일차] 단위 테스트 (GoogleTest)
-// 각 테스트는 "무엇을 보장하는가"를 이름으로 드러낸다
-
 #include "Analytic.h"
 #include "Diffusion1D.h"
 #include "Diffusion2D.h"
+#include "ThreadPool.h"
+#include "Tridiagonal.h"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <atomic>
 #include <stdexcept>
+#include <vector>
 
-// ===================== Diffusion1D =====================
-
-// 손계산과 일치하는가 (2일차 설명에서 직접 계산한 값)
 TEST(Diffusion1D, MatchesHandCalculationForTwoSteps)
 {
     Diffusion1D sim(5);
@@ -29,7 +27,6 @@ TEST(Diffusion1D, MatchesHandCalculationForTwoSteps)
     EXPECT_NEAR(sim.GetValues()[2], 0.16, 1e-12);
 }
 
-// 경계값이 반복 후에도 고정되어 있는가 (swap 누락 같은 버그를 잡는다)
 TEST(Diffusion1D, KeepsBoundaryFixed)
 {
     Diffusion1D sim(11);
@@ -40,17 +37,15 @@ TEST(Diffusion1D, KeepsBoundaryFixed)
     EXPECT_DOUBLE_EQ(sim.GetValues().back(), 0.0);
 }
 
-// 시간이 실제로 흐르는가 (1일차의 swap 누락 버그 재발 방지)
 TEST(Diffusion1D, InteriorChangesOverTime)
 {
     Diffusion1D sim(101);
     sim.SetBoundary(1.0, 0.0);
     for (int i = 0; i < 2000; ++i) sim.Step(0.4);
 
-    EXPECT_GT(sim.GetValues()[10], 0.5);   // x = 0.1 → 약 0.8 (2일차 결과)
+    EXPECT_GT(sim.GetValues()[10], 0.5);
 }
 
-// 해석해와 비교: 경계 영향이 작은 내부(x ≤ 0.4)에서 오차가 작은가
 TEST(Diffusion1D, MatchesAnalyticSolutionInInterior)
 {
     const std::size_t n = 101;
@@ -70,7 +65,7 @@ TEST(Diffusion1D, MatchesAnalyticSolutionInInterior)
     }
 }
 
-// r > 0.5에서 발산하는가 (안정 조건이 실제로 의미가 있음을 문서화)
+
 TEST(Diffusion1D, DivergesWhenRExceedsHalf)
 {
     Diffusion1D sim(101);
@@ -82,7 +77,7 @@ TEST(Diffusion1D, DivergesWhenRExceedsHalf)
     EXPECT_GT(maxAbs, 100.0);
 }
 
-// 잘못된 크기는 생성 시점에 거부되는가
+
 TEST(Diffusion1D, RejectsTooFewCells)
 {
     EXPECT_THROW(Diffusion1D(2), std::invalid_argument);
@@ -175,4 +170,229 @@ TEST(Diffusion2D, RejectsTooSmallGrid)
     EXPECT_THROW(Diffusion2D(2, 10), std::invalid_argument);
     EXPECT_THROW(Diffusion2D(10, 2), std::invalid_argument);
     EXPECT_NO_THROW(Diffusion2D(3, 3));
+}
+
+// ===================== [7일차] Tridiagonal (Thomas) =====================
+
+// 손으로 풀 수 있는 3×3 시스템
+//  | 2 1 0 |   |x0|   | 4 |
+//  | 1 2 1 | · |x1| = | 8 |   → 해: x = (1, 2, 3)
+//  | 0 1 2 |   |x2|   | 8 |
+TEST(Tridiagonal, SolvesSmallSystemExactly)
+{
+    const std::vector<double> lower{0.0, 1.0, 1.0};
+    const std::vector<double> diag{2.0, 2.0, 2.0};
+    const std::vector<double> upper{1.0, 1.0, 0.0};
+    const std::vector<double> rhs{4.0, 8.0, 8.0};
+    std::vector<double> x(3), scratch(3);
+
+    Tridiagonal::Solve(lower, diag, upper, rhs, x, scratch);
+
+    EXPECT_NEAR(x[0], 1.0, 1e-12);
+    EXPECT_NEAR(x[1], 2.0, 1e-12);
+    EXPECT_NEAR(x[2], 3.0, 1e-12);
+}
+
+// 미지수 1개 (가장 작은 경우)
+TEST(Tridiagonal, SolvesSingleUnknown)
+{
+    const std::vector<double> lower{0.0}, diag{4.0}, upper{0.0}, rhs{2.0};
+    std::vector<double> x(1), scratch(1);
+    Tridiagonal::Solve(lower, diag, upper, rhs, x, scratch);
+    EXPECT_DOUBLE_EQ(x[0], 0.5);
+}
+
+TEST(Tridiagonal, RejectsMismatchedSizes)
+{
+    const std::vector<double> three(3, 1.0);
+    std::vector<double> x(2), scratch(3);
+    EXPECT_THROW(Tridiagonal::Solve(three, three, three, three, x, scratch), std::invalid_argument);
+}
+
+// ===================== [7일차] 암시적 방법 =====================
+
+// r이 0.5를 훨씬 넘어도 발산하지 않고 [0, 1] 안에 머문다 (무조건 안정)
+TEST(Diffusion1DImplicit, StaysBoundedForLargeR)
+{
+    Diffusion1D sim(101);
+    sim.SetBoundary(1.0, 0.0);
+    for (int i = 0; i < 50; ++i) sim.StepImplicit(40.0);
+
+    for (const double v : sim.GetValues())
+    {
+        EXPECT_GE(v, -1e-12);
+        EXPECT_LE(v, 1.0 + 1e-12);
+    }
+}
+
+// 큰 Δt로도 해석해에 가깝다 (r = 4, t = 0.08, 내부 구간)
+TEST(Diffusion1DImplicit, MatchesAnalyticWithLargeTimeStep)
+{
+    const double dx = 0.01, D = 1.0, r = 4.0;
+    const std::size_t steps = 200;
+    const double t = static_cast<double>(steps) * r * dx * dx / D;   // 0.08
+
+    Diffusion1D sim(101);
+    sim.SetBoundary(1.0, 0.0);
+    for (std::size_t s = 0; s < steps; ++s) sim.StepImplicit(r);
+
+    for (std::size_t i = 0; i <= 40; ++i)
+    {
+        const double x = static_cast<double>(i) * dx;
+        EXPECT_NEAR(sim.GetValues()[i], Analytic::Predeposition(x, t, D, 1.0), 2e-3) << "at x = " << x;
+    }
+}
+
+// 1차 정확도: Δt를 10배 키우면 오차도 대략 10배 (여유 있게 3~30배 사이로 검사)
+TEST(Diffusion1DImplicit, ErrorScalesWithTimeStep)
+{
+    auto interiorError = [](double r, std::size_t steps)
+    {
+        const double t = static_cast<double>(steps) * r * 0.01 * 0.01;
+        Diffusion1D sim(101);
+        sim.SetBoundary(1.0, 0.0);
+        for (std::size_t s = 0; s < steps; ++s) sim.StepImplicit(r);
+
+        double maxErr = 0.0;
+        for (std::size_t i = 0; i <= 40; ++i)
+        {
+            const double x = static_cast<double>(i) * 0.01;
+            maxErr = std::max(maxErr, std::abs(sim.GetValues()[i] - Analytic::Predeposition(x, t, 1.0, 1.0)));
+        }
+        return maxErr;
+    };
+
+    const double small = interiorError(4.0, 200);   // Δt
+    const double large = interiorError(40.0, 20);   // Δt × 10
+    EXPECT_GT(large / small, 3.0);
+    EXPECT_LT(large / small, 30.0);
+}
+
+// 경계값 유지 (명시적과 같은 보장)
+TEST(Diffusion1DImplicit, KeepsBoundaryFixed)
+{
+    Diffusion1D sim(11);
+    sim.SetBoundary(1.0, 0.0);
+    for (int i = 0; i < 10; ++i) sim.StepImplicit(10.0);
+    EXPECT_DOUBLE_EQ(sim.GetValues().front(), 1.0);
+    EXPECT_DOUBLE_EQ(sim.GetValues().back(), 0.0);
+}
+
+// ===================== [7일차] 마스크 경계 =====================
+
+// 플럭스 0: 마스크 칸 = 바로 아래 칸
+TEST(MaskBoundary, ReflectingCopiesValueBelow)
+{
+    Diffusion2D sim(40, 30);
+    sim.SetTopWindow(15, 25, 1.0);
+    sim.SetMaskBoundary(MaskBoundary::Reflecting);
+    for (int i = 0; i < 200; ++i) sim.Step(0.2);
+
+    for (std::size_t x = 1; x + 1 < sim.Width(); ++x)
+    {
+        if (x >= 15 && x < 25) continue;   // 창은 1 고정
+        EXPECT_DOUBLE_EQ(sim.At(x, 0), sim.At(x, 1)) << "x = " << x;
+    }
+}
+
+// 마스크가 도펀트를 막으면(Reflecting) 빨아들일 때(Absorbing)보다 마스크 아래 농도가 높다
+TEST(MaskBoundary, ReflectingKeepsMoreDopantUnderMask)
+{
+    Diffusion2D absorbing(40, 30);
+    absorbing.SetTopWindow(15, 25, 1.0);
+
+    Diffusion2D reflecting(40, 30);
+    reflecting.SetTopWindow(15, 25, 1.0);
+    reflecting.SetMaskBoundary(MaskBoundary::Reflecting);
+
+    for (int i = 0; i < 300; ++i)
+    {
+        absorbing.Step(0.2);
+        reflecting.Step(0.2);
+    }
+
+    // 창 오른쪽 끝(x=24)에서 3칸 바깥, 표면 바로 아래
+    EXPECT_GT(reflecting.At(27, 1), absorbing.At(27, 1));
+}
+
+// 다시 Absorbing으로 바꾸면 마스크 칸이 0으로 돌아온다
+TEST(MaskBoundary, SwitchingBackToAbsorbingResetsMaskCells)
+{
+    Diffusion2D sim(40, 30);
+    sim.SetTopWindow(15, 25, 1.0);
+    sim.SetMaskBoundary(MaskBoundary::Reflecting);
+    for (int i = 0; i < 100; ++i) sim.Step(0.2);
+
+    sim.SetMaskBoundary(MaskBoundary::Absorbing);
+    EXPECT_DOUBLE_EQ(sim.At(27, 0), 0.0);
+}
+
+// 경계 방식이 바뀌어도 세 가지 계산 방식의 결과는 같아야 한다
+TEST(MaskBoundary, AllStepVariantsAgreeWithReflecting)
+{
+    auto make = []
+    {
+        Diffusion2D sim(50, 37);
+        sim.SetTopWindow(20, 30, 1.0);
+        sim.SetMaskBoundary(MaskBoundary::Reflecting);
+        return sim;
+    };
+
+    Diffusion2D a = make(), b = make(), c = make();
+    for (int i = 0; i < 100; ++i)
+    {
+        a.Step(0.2);
+        b.StepColumnMajor(0.2);
+        c.StepParallel(0.2, 3u);
+    }
+    EXPECT_EQ(a.Data(), b.Data());
+    EXPECT_EQ(a.Data(), c.Data());
+}
+
+// ===================== [8일차] ThreadPool =====================
+
+// 모든 일감이 정확히 한 번씩 실행된다
+TEST(ThreadPool, RunsEveryTaskExactlyOnce)
+{
+    ThreadPool pool(4);
+    std::vector<std::atomic<int>> counts(1000);
+
+    pool.ParallelFor(counts.size(), [&](std::size_t i) { counts[i].fetch_add(1); });
+
+    for (const auto& c : counts) EXPECT_EQ(c.load(), 1);
+}
+
+// 같은 풀을 여러 번 재사용해도 문제없다 (풀의 존재 이유)
+TEST(ThreadPool, CanBeReusedManyTimes)
+{
+    ThreadPool pool(3);
+    std::atomic<int> total{0};
+    for (int round = 0; round < 500; ++round)
+    {
+        pool.ParallelFor(7, [&](std::size_t) { total.fetch_add(1); });
+    }
+    EXPECT_EQ(total.load(), 500 * 7);
+}
+
+TEST(ThreadPool, HandlesZeroTasksAndZeroThreads)
+{
+    ThreadPool pool(0);   // 0 → 1개로 취급
+    EXPECT_EQ(pool.Size(), 1u);
+    pool.ParallelFor(0, [](std::size_t) {});   // 바로 돌아와야 함 (멈추면 테스트가 끝나지 않음)
+    SUCCEED();
+}
+
+// 풀 버전도 단일 스레드와 비트 단위로 같은 결과
+TEST(Diffusion2D, PoolParallelGivesIdenticalResult)
+{
+    Diffusion2D reference = MakeGrid(50, 37);
+    for (int i = 0; i < 100; ++i) reference.Step(0.2);
+
+    for (const unsigned threads : {1u, 2u, 3u, 8u})
+    {
+        ThreadPool pool(threads);
+        Diffusion2D sim = MakeGrid(50, 37);
+        for (int i = 0; i < 100; ++i) sim.StepParallel(0.2, pool);
+        EXPECT_EQ(reference.Data(), sim.Data()) << "threads = " << threads;
+    }
 }
