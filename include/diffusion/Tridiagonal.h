@@ -1,6 +1,9 @@
 #pragma once
 #include <span>
 
+namespace diffusion
+{
+
 /// 삼중대각 연립방정식 풀이
 namespace Tridiagonal
 {
@@ -27,3 +30,5 @@ namespace Tridiagonal
                std::span<double> solution,
                std::span<double> scratch);
 }
+
+} // namespace diffusion

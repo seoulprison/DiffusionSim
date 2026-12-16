@@ -2,6 +2,9 @@
 #include <cstddef>
 #include <vector>
 
+namespace diffusion
+{
+
 /// 1차원 확산 방정식 솔버
 ///
 /// 양 끝 농도를 고정한 막대(디리클레 경계)에서 ∂C/∂t = D·∂²C/∂x² 를 시간 방향으로 진행한다.
@@ -45,3 +48,5 @@ private:
     std::vector<double> rhs;
     std::vector<double> scratch;
 };
+
+} // namespace diffusion

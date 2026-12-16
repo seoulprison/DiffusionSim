@@ -8,6 +8,9 @@
 #include <thread>
 #include <vector>
 
+namespace diffusion
+{
+
 /// 고정 크기 스레드 풀
 ///
 /// 스레드를 생성 시점에 한 번만 만들어 두고, 작업만 반복해서 전달한다.
@@ -44,3 +47,5 @@ private:
     // 스레드가 모두 join된 뒤에 그 스레드들이 사용하던 mutex와 condition variable이 소멸해야 한다.
     std::vector<std::jthread> workers;
 };
+
+} // namespace diffusion

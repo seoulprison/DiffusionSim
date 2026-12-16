@@ -6,8 +6,8 @@
 // 결과는 콘솔과 bench_result.csv에 기록한다.
 // 최적화가 꺼진 Debug 빌드에서는 측정값이 의미가 없으므로 Release 빌드로 실행한다.
 
-#include "Diffusion2D.h"
-#include "ThreadPool.h"
+#include "diffusion/Diffusion2D.h"
+#include "diffusion/ThreadPool.h"
 
 #include <algorithm>
 #include <chrono>
@@ -18,6 +18,9 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+// 라이브러리 이름(diffusion::)을 이 실행 파일 안에서만 생략한다. 헤더에는 쓰지 않는다.
+using namespace diffusion;
 
 namespace
 {

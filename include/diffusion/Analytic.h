@@ -1,6 +1,9 @@
 #pragma once
 #include <cmath>
 
+namespace diffusion
+{
+
 /// 수치 결과를 검증하기 위한 해석해 모음
 ///
 /// 상태가 없는 순수 계산이므로 클래스 대신 namespace 안의 자유 함수로 둔다.
@@ -22,3 +25,5 @@ namespace Analytic
         return surface * std::erfc(x / (2.0 * std::sqrt(D * t)));
     }
 }
+
+} // namespace diffusion

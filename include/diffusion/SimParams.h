@@ -1,6 +1,9 @@
 #pragma once
 #include <cstddef>
 
+namespace diffusion
+{
+
 /// 1D 시뮬레이션의 시간 적분 방식
 enum class Scheme
 {
@@ -26,3 +29,5 @@ struct SimParams
     /// r이나 Δx만 바꿔도 Δt가 자동으로 맞춰져 값이 서로 어긋날 수 없다.
     double Dt() const { return r * dx * dx / diffusivity; }
 };
+
+} // namespace diffusion

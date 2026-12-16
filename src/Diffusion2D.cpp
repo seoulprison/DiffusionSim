@@ -1,11 +1,14 @@
-#include "Diffusion2D.h"
-#include "ThreadPool.h"
+#include "diffusion/Diffusion2D.h"
+#include "diffusion/ThreadPool.h"
 
 #include <algorithm>
 #include <stdexcept>
 #include <thread>
 #include <utility>
 #include <vector>
+
+namespace diffusion
+{
 
 Diffusion2D::Diffusion2D(std::size_t gridWidth, std::size_t gridHeight)
     : width(gridWidth)
@@ -167,3 +170,5 @@ void Diffusion2D::StepParallel(double r, ThreadPool& pool)
     ApplyMaskBoundary();
     std::swap(current, next);
 }
+
+} // namespace diffusion

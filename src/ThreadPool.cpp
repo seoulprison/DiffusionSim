@@ -1,7 +1,10 @@
-#include "ThreadPool.h"
+#include "diffusion/ThreadPool.h"
 
 #include <algorithm>
 #include <utility>
+
+namespace diffusion
+{
 
 ThreadPool::ThreadPool(unsigned threadCount)
 {
@@ -69,3 +72,5 @@ void ThreadPool::ParallelFor(std::size_t taskCount, const std::function<void(std
     std::unique_lock lock(mutex);
     allDone.wait(lock, [this] { return pending == 0; });
 }
+
+} // namespace diffusion

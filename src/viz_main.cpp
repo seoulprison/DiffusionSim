@@ -12,8 +12,8 @@
 // 갱신 주기: 화면 갱신(60fps)과 시뮬레이션 진행(프레임당 단계 수)을 분리한다.
 // 상태 표시: 폰트 파일 의존성을 두지 않기 위해 창 제목을 사용한다.
 
-#include "Diffusion2D.h"
-#include "ThreadPool.h"
+#include "diffusion/Diffusion2D.h"
+#include "diffusion/ThreadPool.h"
 
 #include <SFML/Graphics.hpp>
 
@@ -23,6 +23,9 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+// 라이브러리 이름(diffusion::)을 이 실행 파일 안에서만 생략한다. 헤더에는 쓰지 않는다.
+using namespace diffusion;
 
 namespace
 {

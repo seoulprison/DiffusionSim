@@ -1,9 +1,12 @@
-#include "Diffusion1D.h"
-#include "Tridiagonal.h"
+#include "diffusion/Diffusion1D.h"
+#include "diffusion/Tridiagonal.h"
 
 #include <span>
 #include <stdexcept>
 #include <utility>
+
+namespace diffusion
+{
 
 Diffusion1D::Diffusion1D(std::size_t cellCount)
     : current(cellCount, 0.0)
@@ -88,3 +91,5 @@ const std::vector<double>& Diffusion1D::GetValues() const
 {
     return current;
 }
+
+} // namespace diffusion

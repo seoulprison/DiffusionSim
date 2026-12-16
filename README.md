@@ -1,6 +1,6 @@
 # DiffusionSim
 
-[![CI](https://github.com/seoulprison/DiffusionSim/actions/workflows/ci.yml/badge.svg)](https://github.com/seoulprison/DiffusionSim/actions/workflows/ci.yml)
+[![CI](https://github.com/seoulprison/VirtualFab-DiffusionSim/actions/workflows/ci.yml/badge.svg)](https://github.com/seoulprison/VirtualFab-DiffusionSim/actions/workflows/ci.yml)
 
 반도체 **확산 공정(선확산, 마스크 창 확산)**을 모델로 한 확산 방정식 수치 시뮬레이터입니다.
 C++20으로 작성했으며, 결과를 **해석해와 비교해 검증**하고, **캐시·멀티스레드 관점에서 성능을 측정**합니다.
@@ -105,7 +105,7 @@ $$
 ```
 DiffusionSim/
 ├─ CMakeLists.txt
-├─ include/
+├─ include/diffusion/      # namespace diffusion, #include "diffusion/X.h"
 │  ├─ SimParams.h      # 1D 시뮬레이션 조건, 시간 적분 방식
 │  ├─ Analytic.h       # 해석해 (erfc)
 │  ├─ Diffusion1D.h    # 1D 솔버 (명시적 / 암시적)
@@ -135,6 +135,22 @@ DiffusionSim/
 
 계산 코어는 SFML을 전혀 모르기 때문에, 화면이 없는 CI 서버에서도 시각화를 제외하고 빌드·테스트할 수 있습니다.
 
+### 다른 프로젝트에서 가져다 쓰기
+
+모든 코드는 `namespace diffusion` 안에 있고, 헤더는 `include/diffusion/` 아래에 있습니다. 다른 프로젝트가 `FetchContent`(또는 `add_subdirectory`)로 가져가면 실행 파일·시각화·테스트는 기본으로 꺼지고 **계산 코어(`Diffusion::Core`)만 빌드**됩니다.
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(
+    DiffusionSim
+    GIT_REPOSITORY https://github.com/seoulprison/VirtualFab-DiffusionSim.git
+    GIT_TAG        v1.0.0
+)
+FetchContent_MakeAvailable(DiffusionSim)
+
+target_link_libraries(MyApp PRIVATE Diffusion::Core)
+```
+
 ### 설계 결정
 
 - **두 배열 + `std::swap`**
@@ -160,7 +176,7 @@ DiffusionSim/
 
 ## 빌드와 실행
 
-**요구 사항:** CMake 3.20 이상, C++20 컴파일러 (Visual Studio 2022 / GCC 13에서 확인). SFML과 GoogleTest는 CMake `FetchContent`로 자동으로 받아 빌드합니다(첫 구성 시 인터넷 필요).
+**요구 사항:** CMake 3.21 이상, C++20 컴파일러 (Visual Studio 2022 / GCC 13에서 확인). SFML과 GoogleTest는 CMake `FetchContent`로 자동으로 받아 빌드합니다(첫 구성 시 인터넷 필요).
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -170,8 +186,11 @@ ctest --test-dir build --build-config Release --output-on-failure
 
 | 옵션 | 기본값 | 설명 |
 |---|---|---|
+| `DIFFUSION_BUILD_APPS` | ON | `DiffusionSim`, `DiffusionBench` 실행 파일 빌드 |
 | `DIFFUSION_BUILD_VIZ` | ON | SFML 히트맵 빌드 (화면이 없는 환경에서는 OFF) |
 | `DIFFUSION_BUILD_TESTS` | ON | 단위 테스트 빌드 |
+
+세 옵션의 기본값은 이 저장소를 직접 빌드할 때만 ON이고, 다른 프로젝트에 포함되면 OFF입니다.
 
 Visual Studio 2022에서는 **파일 → 열기 → 폴더**로 저장소를 열면 CMake 프로젝트로 인식됩니다. 성능 측정(`DiffusionBench`)은 반드시 **Release** 구성으로 실행합니다.
 

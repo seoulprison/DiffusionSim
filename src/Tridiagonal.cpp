@@ -1,7 +1,10 @@
-#include "Tridiagonal.h"
+#include "diffusion/Tridiagonal.h"
 
 #include <cstddef>
 #include <stdexcept>
+
+namespace diffusion
+{
 
 namespace Tridiagonal
 {
@@ -43,3 +46,5 @@ namespace Tridiagonal
         }
     }
 }
+
+} // namespace diffusion

@@ -2,6 +2,9 @@
 #include <cstddef>
 #include <vector>
 
+namespace diffusion
+{
+
 class ThreadPool;
 
 /// 위쪽 경계 중 마스크(창이 아닌 부분)의 경계 조건
@@ -82,3 +85,5 @@ private:
     std::size_t windowEnd = 0;
     MaskBoundary maskBoundary = MaskBoundary::Absorbing;
 };
+
+} // namespace diffusion

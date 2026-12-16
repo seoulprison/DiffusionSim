@@ -1,5 +1,5 @@
 # 이 프로젝트를 빌드하는 데 필요한 CMake 최소 버전
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)   # PROJECT_IS_TOP_LEVEL은 3.21부터 지원
 
 # 프로젝트 이름과 사용 언어(CXX = C++)
 project(DiffusionSim LANGUAGES CXX)
@@ -8,10 +8,14 @@ project(DiffusionSim LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# [6일차] 빌드 옵션: CI(리눅스 서버)처럼 화면이 없는 환경에서는 시각화를 끈다
+# 빌드 옵션
+#   이 저장소를 직접 빌드할 때(최상위 프로젝트)는 기본 ON,
+#   다른 프로젝트가 FetchContent / add_subdirectory로 가져갈 때는 기본 OFF → 계산 코어만 빌드된다.
+#   CI(리눅스 서버)처럼 화면이 없는 환경에서는 시각화를 끈다
 #   예) cmake -S . -B build -DDIFFUSION_BUILD_VIZ=OFF
-option(DIFFUSION_BUILD_VIZ   "Build SFML heatmap viewer" ON)
-option(DIFFUSION_BUILD_TESTS "Build unit tests"          ON)
+option(DIFFUSION_BUILD_APPS  "Build Sim/Bench executables" ${PROJECT_IS_TOP_LEVEL})
+option(DIFFUSION_BUILD_VIZ   "Build SFML heatmap viewer"   ${PROJECT_IS_TOP_LEVEL})
+option(DIFFUSION_BUILD_TESTS "Build unit tests"            ${PROJECT_IS_TOP_LEVEL})
 
 # 경고 옵션을 한 곳에서 관리 (타깃마다 복붙하지 않기 위함)
 function(diffusion_set_warnings target)
@@ -32,7 +36,11 @@ add_library(DiffusionCore STATIC
     src/Tridiagonal.cpp   # [7일차] 암시적 방법용 삼중대각 풀이
     src/ThreadPool.cpp    # [8일차] 스레드 풀
 )
+# 가져다 쓰는 쪽에서 쓸 별칭. '::'가 들어간 이름은 오타가 나면 설정 단계에서 바로 오류가 난다
+add_library(Diffusion::Core ALIAS DiffusionCore)
+
 # PUBLIC: 이 라이브러리를 링크하는 타깃도 include 폴더를 자동으로 쓰게 됨
+#   헤더는 include/diffusion/ 아래에 있으므로 #include "diffusion/Diffusion1D.h" 형태로 포함한다
 target_include_directories(DiffusionCore PUBLIC include)
 diffusion_set_warnings(DiffusionCore)
 
@@ -40,19 +48,21 @@ diffusion_set_warnings(DiffusionCore)
 find_package(Threads REQUIRED)
 target_link_libraries(DiffusionCore PUBLIC Threads::Threads)
 
-# ===== 1D 계산 + 해석해 비교 + CSV =====
-add_executable(DiffusionSim
-    src/main.cpp
-)
-target_link_libraries(DiffusionSim PRIVATE DiffusionCore)
-diffusion_set_warnings(DiffusionSim)
+if(DIFFUSION_BUILD_APPS)
+    # ===== 1D 계산 + 해석해 비교 + CSV =====
+    add_executable(DiffusionSim
+        src/main.cpp
+    )
+    target_link_libraries(DiffusionSim PRIVATE DiffusionCore)
+    diffusion_set_warnings(DiffusionSim)
 
-# ===== [4·5일차] 성능 측정 (반드시 Release로 실행) =====
-add_executable(DiffusionBench
-    src/bench_main.cpp
-)
-target_link_libraries(DiffusionBench PRIVATE DiffusionCore)
-diffusion_set_warnings(DiffusionBench)
+    # ===== [4·5일차] 성능 측정 (반드시 Release로 실행) =====
+    add_executable(DiffusionBench
+        src/bench_main.cpp
+    )
+    target_link_libraries(DiffusionBench PRIVATE DiffusionCore)
+    diffusion_set_warnings(DiffusionBench)
+endif()
 
 # ===== SFML 히트맵 =====
 if(DIFFUSION_BUILD_VIZ)

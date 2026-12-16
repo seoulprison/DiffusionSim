@@ -3,9 +3,9 @@
 // 명시적·암시적 방법으로 같은 문제를 풀고, 해석해(erfc)와 비교한 결과를 CSV로 저장한다.
 // 출력 CSV 열: x, numerical, analytic, error
 
-#include "SimParams.h"
-#include "Diffusion1D.h"
-#include "Analytic.h"
+#include "diffusion/SimParams.h"
+#include "diffusion/Diffusion1D.h"
+#include "diffusion/Analytic.h"
 
 #include <chrono>
 #include <cmath>
@@ -13,6 +13,9 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+
+// 라이브러리 이름(diffusion::)을 이 실행 파일 안에서만 생략한다. 헤더에는 쓰지 않는다.
+using namespace diffusion;
 
 namespace
 {
